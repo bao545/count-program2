@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>小学生算术练习</title>
+<style>
+body { font-family: Arial; background:#f5f5f5; padding:20px }
+button { padding:10px 20px; margin:5px }
+#out { background:#fff; padding:15px; min-height:260px }
+.ok { color:green }
+.err { color:red }
+</style>
+</head>
+<body>
+
+<h2>小学生算术练习</h2>
+
+<!-- 菜单 -->
+<button onclick="updateBank()">更新题库</button>
+<button onclick="startTest(10)">10题练习</button>
+<button onclick="startTest(20)">20题练习</button>
+<button onclick="showHistory()">查看历史</button>
+
+<div id="out">请先点击「更新题库」</div>
+
+<script>
+/* ========= 数据 ========= */
+let history = JSON.parse(localStorage.getItem("history") || "[]");
+let bank = [];       // 题库
+let test = [];       // 当前测试题
+let idx = 0, correct = 0, locked = false;
+
+/* ========= 工具 ========= */
+const gcd=(a,b)=>b?gcd(b,a%b):Math.abs(a);
+const simp=f=>{
+  let g=gcd(f.num,f.den);
+  f.num/=g; f.den/=g;
+  if(f.den<0){f.den=-f.den;f.num=-f.num;}
+  return f;
+};
+const same=(a,b)=>a.num*b.den===b.num*a.den;
+const showFrac=f=>f.den===1?f.num:`${f.num}/${f.den}`;
+
+/* ========= 更新题库（新增功能） ========= */
+function updateBank(){
+  const ops="+-*/";
+  let used={};
+  bank=[];
+  while(bank.length<50){           // 题库 50 题
+    let a=1+Math.random()*20|0;
+    let b=1+Math.random()*20|0;
+    let op=ops[Math.random()*4|0];
+    if(op==='/') a=b*(1+Math.random()*10|0);
+    let key=a*100+b*10+op.charCodeAt(0);
+    if(used[key]) continue;
+    used[key]=1;
+    bank.push({a,b,op,ans:calc(a,b,op)});
+  }
+  out.innerHTML="✅ 题库已更新，共 50 题";
+}
+
+/* ========= 计算 ========= */
+function calc(a,b,op){
+  if(op==='+') return {num:a+b,den:1};
+  if(op==='-') return {num:a-b,den:1};
+  if(op==='*') return {num:a*b,den:1};
+  return simp({num:a,den:b});
+}
+
+/* ========= 开始测试 ========= */
+function startTest(n){
+  if(bank.length===0){
+    out.innerHTML="⚠️ 请先更新题库！";
+    return;
+  }
+  test = bank.slice(0).sort(()=>Math.random()-0.5).slice(0,n);
+  idx=0; correct=0; locked=false;
+  showQ();
+}
+
+/* ========= 做题 ========= */
+function showQ(){
+  if(idx>=test.length) return finish();
+  let q=test[idx];
+  out.innerHTML=
+   `第 ${idx+1}/${test.length} 题<br><br>
+    ${q.a} ${q.op} ${q.b} = ?
+    <br><br>
+    <input id="ans">
+    <button onclick="submit()">提交</button>
+    <div id="msg"></div>`;
+}
+
+function submit(){
+  if(locked) return;
+  let v=document.getElementById("ans").value.trim();
+  let q=test[idx];
+  let u=parse(v);
+  let msg=document.getElementById("msg");
+
+  if(same(u,q.ans)){
+    correct++;
+    msg.innerHTML='<p class="ok">✔ 正确！</p>';
+  }else{
+    msg.innerHTML=
+      `<p class="err">✘ 错误，正确答案是：${showFrac(q.ans)}</p>`;
+  }
+  locked=true;
+  msg.innerHTML+='<button onclick="next()">下一题</button>';
+}
+
+function next(){
+  idx++; locked=false;
+  showQ();
+}
+
+function parse(s){
+  if(s.includes("/")){
+    let [a,b]=s.split("/").map(Number);
+    if(b) return simp({num:a,den:b});
+  }
+  return {num:Number(s)||0,den:1};
+}
+
+/* ========= 结束 ========= */
+function finish(){
+  let score=correct*100/test.length|0;
+  let now=new Date().toLocaleString();
+  history.push({date:now,score,correct,total:test.length});
+  localStorage.setItem("history",JSON.stringify(history));
+
+  out.innerHTML=
+    `===== 测试结果 =====<br>
+     得分：${score}<br>
+     正确：${correct}/${test.length}<br><br>`
+    + evaluate(score);
+}
+
+function evaluate(score){
+  if(history.length<=1) return "这是你的第一次测试，加油！";
+  let old=history.slice(0,-1);
+  let avg=old.reduce((s,h)=>s+h.score,0)/old.length;
+  let max=Math.max(...old.map(h=>h.score));
+  let txt=
+    `历史平均：${avg.toFixed(1)}<br>
+     历史最高：${max}<br>`;
+  if(score>=90) txt+="优秀！<br>";
+  else if(score>=80) txt+="很好！<br>";
+  else if(score>=60) txt+="及格！<br>";
+  else txt+="需要多加练习！<br>";
+  return txt;
+}
+
+/* ========= 历史 ========= */
+function showHistory(){
+  if(!history.length){ out.innerText="暂无历史记录"; return; }
+  out.innerHTML=
+    "===== 历史记录 =====<br><br>" +
+    history.map(h=>
+      `${h.date} | 得分:${h.score} | ${h.correct}/${h.total}`
+    ).join("<br>");
+}
+</script>
+</body>
+</html>
